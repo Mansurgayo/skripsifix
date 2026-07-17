@@ -145,9 +145,24 @@ def predict():
                 
                 class_index = int(np.argmax(probs))
                 class_prob = float(probs[class_index])
-                stress_percent = float(round(class_prob * 100, 2))
                 class_label = MULTICLASS_LABELS[class_index] if class_index < len(MULTICLASS_LABELS) else f"Class_{class_index}"
-                print(f"[{model_name}] Multiclass prediction: {class_label} (index={class_index}, prob={class_prob:.4f})")
+                
+                # Map class index to stress percentage range
+                # "Tidak Stres": 0-20, "Ringan": 21-40, "Sedang": 41-60, "Berat": 61-80, "Sangat Berat": 81-100
+                stress_ranges = {
+                    0: (0, 20),      # Tidak Stres
+                    1: (21, 40),     # Ringan
+                    2: (41, 60),     # Sedang
+                    3: (61, 80),     # Berat
+                    4: (81, 100)     # Sangat Berat
+                }
+                
+                min_val, max_val = stress_ranges[class_index]
+                # Use class_prob to position within the range
+                stress_percent = float(round(min_val + (class_prob * (max_val - min_val)), 2))
+                
+                print(f"[{model_name}] Multiclass prediction: {class_label} (index={class_index}, prob={class_prob:.4f}, range={min_val}-{max_val})")
+                print(f"[{model_name}] Calculated stress_percent: {stress_percent}%")
                 return {
                     "model": model_name,
                     "model_type": model_type,
@@ -163,17 +178,16 @@ def predict():
                 prob = float(output.item() if hasattr(output, 'item') else output)
                 # Existing `prediction` kept as Negative/Positive for frontend compatibility
                 prediction = "Negative" if prob < 0.5 else "Positive"
-                # Map to dataset labels: 0 => Stres, 1 => Tidak Stres
-                class_index = 0 if prob < 0.5 else 1
-                class_label = 'Stres' if class_index == 0 else 'Tidak Stres'
-                stress_percent = float(round((1 - prob) * 100, 2))
-                print(f"[{model_name}] Binary prediction: {prediction} (prob={prob:.4f}, class_index={class_index})")
+                # Map to dataset labels: prob < 0.5 => Tidak Stres, prob >= 0.5 => Stres
+                class_label = 'Tidak Stres' if prob < 0.5 else 'Stres'
+                # stress_percent: prob * 100 (not 1-prob, so lower prob = lower stress)
+                stress_percent = float(round(prob * 100, 2))
+                print(f"[{model_name}] Binary prediction: {prediction} (prob={prob:.4f}, class_label={class_label}, stress={stress_percent}%)")
                 return {
                     "model": model_name,
                     "model_type": model_type,
                     "prediction": prediction,
                     "probability": prob,
-                    "class_index": class_index,
                     "class_label": class_label,
                     "stress_percent": stress_percent,
                     "raw_output": output.tolist() if hasattr(output, 'tolist') else float(output)
@@ -183,16 +197,18 @@ def predict():
         if selected_model == 'both':
             for model_name in models:
                 results.append(run_model_prediction(model_name))
-            avg_prob = sum(r['probability'] for r in results if 'probability' in r) / len(results)
-            prediction = "Negative" if avg_prob < 0.5 else "Positive"
-            stress_percent = float(round((1 - avg_prob) * 100, 2))
+            # Use first model's result as primary for now
             actual_model_type = results[0]['model_type'] if results else selected_model
+            prediction = results[0]['prediction']
+            stress_percent = results[0]['stress_percent']
+            class_label = results[0]['class_label']
         else:
             single_result = run_model_prediction(selected_model)
             results.append(single_result)
             prediction = single_result['prediction']
             stress_percent = single_result['stress_percent']
             actual_model_type = single_result['model_type']
+            class_label = single_result.get('class_label', prediction)
 
         # Simpan ke database
         try:
@@ -207,6 +223,7 @@ def predict():
 
         return jsonify({
             "prediction": prediction,
+            "class_label": class_label,
             "stress_percent": stress_percent,
             "model_type": actual_model_type,
             "models_used": [r['model'] for r in results],

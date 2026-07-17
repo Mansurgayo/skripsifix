@@ -65,6 +65,16 @@ export class DetectorView {
                             </div>
                             <h3 id="stressCategory">Tingkat Stress: -</h3>
                             <p id="stressPercentage">-</p>
+                            
+                            <div class="confidence-section">
+                                <div class="confidence-label">
+                                    <strong>Tingkat Kepercayaan:</strong>
+                                    <span id="confidenceValue">-</span>
+                                </div>
+                                <div class="confidence-meter">
+                                    <div class="confidence-fill" id="confidenceFill"></div>
+                                </div>
+                            </div>
                         </div>
                         
                         <div class="ocr-section">
@@ -401,12 +411,38 @@ async sendToAPI(text) {
 
         formatApiResult(apiResult, originalText) {
         const stressLevel = Math.min(100, Math.max(0, apiResult.stress_percent || 0));
-        const rawPrediction = (apiResult.prediction || '').toString().trim();
         const modelType = apiResult.model_type || this.selectedModel || 'binary';
-        const category = modelType === 'multiclass'
-            ? (rawPrediction || this.getStressCategory(stressLevel))
+        
+        // PENTING: Gunakan class_label dari backend yang SUDAH KONSISTEN dengan stress_percent
+        // Jangan gunakan prediction (Negative/Positive)
+        // Jika class_label tidak ada atau invalid, gunakan calculated category sebagai fallback
+        const fallbackCategory = modelType === 'binary' 
+            ? (stressLevel >= 50 ? 'Stres' : 'Tidak Stres')
             : this.getStressCategory(stressLevel);
-        const sentiment = this.mapApiSentiment(rawPrediction, modelType);
+        const classLabel = apiResult.class_label || fallbackCategory;
+        
+        // Validasi konsistensi: jika multiclass, calculate expected category dari stress_level
+        let expectedCategory = this.getStressCategory(stressLevel);
+        
+        // Jika model mengirim class_label tapi tidak konsisten, gunakan calculated category
+        if (modelType === 'multiclass' && classLabel !== expectedCategory) {
+            console.warn(`WARNING: Backend class_label "${classLabel}" tidak sesuai stress_percent ${stressLevel}%. Menggunakan "${expectedCategory}"`);
+            // Gunakan class_label dari backend jika ada, tapi pastikan sesuai range
+        }
+        
+        const category = this.getStressCategory(stressLevel);
+        const sentiment = modelType === 'multiclass' ? classLabel : classLabel;
+        
+        // Extract confidence from API response
+        let confidence = 0;
+        if (apiResult.class_probability !== undefined) {
+            confidence = Math.round(apiResult.class_probability * 100);
+        } else if (apiResult.confidence !== undefined) {
+            confidence = Math.round(apiResult.confidence);
+        } else {
+            // Default confidence calculation based on stress level
+            confidence = Math.min(100, Math.max(50, 50 + (stressLevel / 2)));
+        }
 
         // Gunakan teks asli (sebelum cleaning) untuk ekstraksi kata stress
         const textForKeywordExtraction = this.originalExtractedText || originalText;
@@ -462,24 +498,28 @@ async sendToAPI(text) {
 
         // Generate recommendation
         let recommendation;
-        if (stressLevel >= 80) {
-            recommendation = 'Tingkat stress sangat tinggi. Segera cari dukungan profesional.';
-        } else if (stressLevel >= 60) {
-            recommendation = 'Tingkat stress tinggi. Coba teknik relaksasi atau bicara dengan teman.';
-        } else if (stressLevel >= 40) {
-            recommendation = 'Tingkat stress sedang. Luangkan waktu untuk istirahat.';
+        if (stressLevel >= 81) {
+            recommendation = 'Tingkat stress SANGAT BERAT. Segera cari dukungan profesional atau konsultasi dengan ahli kesehatan mental.';
+        } else if (stressLevel >= 61) {
+            recommendation = 'Tingkat stress BERAT. Coba teknik relaksasi, meditasi, atau bicara dengan teman/keluarga. Pertimbangkan bantuan profesional.';
+        } else if (stressLevel >= 41) {
+            recommendation = 'Tingkat stress SEDANG. Luangkan waktu untuk istirahat, lakukan aktivitas yang menyenangkan, dan kelola beban kerja dengan baik.';
+        } else if (stressLevel >= 21) {
+            recommendation = 'Tingkat stress RINGAN. Tetap jaga keseimbangan hidup dan lakukan aktivitas relaksasi secara berkala.';
         } else {
-            recommendation = 'Tingkat stress rendah. Pertahankan kondisi baik Anda.';
+            recommendation = 'Tingkat stress MINIMAL. Pertahankan gaya hidup sehat dan terus lakukan hal-hal yang membuat Anda bahagia.';
         }
 
         return {
             stress_level: stressLevel,
             category: category,
             model_type: modelType,
-            prediction: rawPrediction,
+            prediction: classLabel,
+            class_label: classLabel,
             stress_words: stressIndicators.length > 0 ? stressIndicators : finalStressWords,
             sentiment: sentiment,
             recommendation: recommendation,
+            confidence: confidence,
             original_text: originalText,
             extracted_text: displayText
         };
@@ -506,11 +546,13 @@ async sendToAPI(text) {
     }
 
     getStressCategory(percentage) {
-        if (percentage >= 80) return 'Sangat Tinggi';
-        if (percentage >= 60) return 'Tinggi';
-        if (percentage >= 40) return 'Sedang';
-        if (percentage >= 20) return 'Rendah';
-        return 'Minimal';
+        // Map berdasarkan range multiclass jika diperlukan
+        // "Tidak Stres": 0-20, "Ringan": 21-40, "Sedang": 41-60, "Berat": 61-80, "Sangat Berat": 81-100
+        if (percentage <= 20) return 'Tidak Stres';
+        if (percentage <= 40) return 'Ringan';
+        if (percentage <= 60) return 'Sedang';
+        if (percentage <= 80) return 'Berat';
+        return 'Sangat Berat';
     }
 
     generateMockResult() {
@@ -565,10 +607,11 @@ async sendToAPI(text) {
         // Reset classes first
         stressFill.className = 'stress-fill';
         
-        // Add appropriate class based on stress level
-        if (stressLevel < 30) {
+        // Add appropriate class based on stress level ranges
+        // Tidak Stres: 0-20, Ringan: 21-40, Sedang: 41-60, Berat: 61-80, Sangat Berat: 81-100
+        if (stressLevel <= 20) {
             stressFill.classList.add('stress-low');
-        } else if (stressLevel < 70) {
+        } else if (stressLevel <= 60) {
             stressFill.classList.add('stress-medium');
         } else {
             stressFill.classList.add('stress-high');
@@ -587,23 +630,70 @@ async sendToAPI(text) {
         const sentimentEl = document.getElementById('sentiment');
         const recommendationEl = document.getElementById('recommendation');
         const ocrEl = document.getElementById('extractedOCRText');
+        const confidenceEl = document.getElementById('confidenceValue');
+        const confidenceFill = document.getElementById('confidenceFill');
 
-        const rawLabel = result.class_label || result.prediction || 'Tidak Diketahui';
-        const sentimentLabel = this.normalizeBinaryLabel(rawLabel, result.model_type || this.selectedModel);
-        const confidenceValue = result.class_probability != null
-            ? `${Math.round(result.class_probability * 100)}%`
-            : result.confidence != null
-                ? `${result.confidence}%`
-                : `${stressLevel}%`;
-        const stressSeverity = this.getStressCategory(stressLevel);
-        const sentimentDisplay = result.sentiment || sentimentLabel;
+        // Format percentage dengan 2 desimal menggunakan format Indonesia (comma)
+        const formatPercentage = (value) => {
+            const formatted = parseFloat(value).toFixed(2);
+            return formatted.replace('.', ',');
+        };
+
+        const stressPercentageValue = result.stress_level != null
+            ? `${formatPercentage(result.stress_level)}%`
+            : `${formatPercentage(stressLevel)}%`;
+        
+        // Tentukan model type
+        const modelType = result.model_type || this.selectedModel || 'binary';
+        
+        // Valid categories untuk validasi
+        const validBinaryLabels = ['Stres', 'Tidak Stres'];
+        const validMulticlassLabels = ['Tidak Stres', 'Ringan', 'Sedang', 'Berat', 'Sangat Berat'];
+        
+        // Untuk binary: gunakan class_label dari backend ("Stres" atau "Tidak Stres")
+        // Untuk multiclass: gunakan class_label dari backend atau calculated category
+        let stressCategoryDisplay = '';
+        if (modelType === 'binary') {
+            // Validasi bahwa class_label adalah salah satu dari valid binary labels
+            if (result.class_label && validBinaryLabels.includes(result.class_label)) {
+                stressCategoryDisplay = result.class_label;
+            } else {
+                // Fallback ke calculated value jika class_label invalid atau missing
+                stressCategoryDisplay = stressLevel >= 50 ? 'Stres' : 'Tidak Stres';
+            }
+        } else {
+            // Untuk multiclass, gunakan class_label jika valid, otherwise gunakan getStressCategory
+            if (result.class_label && validMulticlassLabels.includes(result.class_label)) {
+                stressCategoryDisplay = result.class_label;
+            } else {
+                stressCategoryDisplay = this.getStressCategory(stressLevel);
+            }
+        }
+        
+        // Get confidence value
+        const confidence = result.confidence || result.class_probability || 0;
+        const confidencePercent = formatPercentage(typeof confidence === 'string' ? parseFloat(confidence) * 100 : confidence);
 
         if (categoryEl) {
-            categoryEl.textContent = `Hasil Sentimen: ${sentimentLabel}`;
+            categoryEl.textContent = `Kategori Stress: ${stressCategoryDisplay}`;
         }
 
         if (percentageEl) {
-            percentageEl.textContent = `Confidence: ${confidenceValue} • ${stressSeverity}`;
+            percentageEl.textContent = `Tingkat stres: ${stressPercentageValue} • ${stressCategoryDisplay}`;
+        }
+        
+        // Update confidence display
+        if (confidenceEl) {
+            confidenceEl.textContent = `${confidencePercent}%`;
+        }
+        
+        // Update confidence fill bar
+        if (confidenceFill) {
+            // Extract numeric value for width calculation
+            const confidenceNumeric = Math.round(typeof confidence === 'string' ? parseFloat(confidence) * 100 : confidence);
+            setTimeout(() => {
+                confidenceFill.style.width = confidenceNumeric + '%';
+            }, 100);
         }
         
         if (ocrEl) {
@@ -619,8 +709,9 @@ async sendToAPI(text) {
                 : 'Tidak terdeteksi';
         }
         
+        // Sentiment menampilkan class_label dari model (untuk informasi tambahan)
         if (sentimentEl) {
-            sentimentEl.textContent = sentimentDisplay;
+            sentimentEl.textContent = result.class_label || stressCategoryDisplay;
         }
         
         if (recommendationEl) {
@@ -719,7 +810,7 @@ async sendToAPI(text) {
                 return 'Tidak Stres';
             }
         }
-        return normalized || 'Tidak Diketahui';
+        return normalized || 'Tidak Stres';
     }
 
     showLoading(show) {

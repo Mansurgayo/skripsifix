@@ -313,7 +313,7 @@ export class DetectorController {
         
         if (elements.percentage) {
             elements.percentage.textContent = isMulticlass
-                ? `Confidence: ${result.confidence || stressLevel}%`
+                ? `Tingkat stress: ${stressLevel}%`
                 : `${stressLevel}% dari tingkat stress maksimal`;
         }
         

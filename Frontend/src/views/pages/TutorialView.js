@@ -159,45 +159,62 @@ export class TutorialView {
                                             <div class="meter-bar">
                                                 <div class="meter-fill" style="width: 75%;"></div>
                                             </div>
-                                            <div class="meter-value">75% - Tinggi</div>
+                                            <div class="meter-value">75,00% - Sangat Berat</div>
                                         </div>
                                         <div class="analysis-demo">
+                                            <div class="analysis-item">
+                                                <strong>Confidence:</strong> 95,50%
+                                            </div>
                                             <div class="analysis-item">
                                                 <strong>Kata Kunci:</strong> stress, deadline, capek, lelah
                                             </div>
                                             <div class="analysis-item">
-                                                <strong>Sentimen:</strong> Negatif (68%)
-                                            </div>
-                                            <div class="analysis-item">
-                                                <strong>Kategori:</strong> Stress Kerja
+                                                <strong>Model:</strong> Multiclass
                                             </div>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="step-details">
-                                    <p>Hasil analisis akan ditampilkan dalam bentuk dashboard yang mudah dipahami, lengkap dengan persentase stress dan rekomendasi.</p>
+                                    <p>Hasil analisis akan ditampilkan dalam bentuk dashboard yang mudah dipahami, lengkap dengan persentase stress, confidence level, dan rekomendasi.</p>
                                     
                                     <div class="step-tips">
                                         <strong>📋 Komponen Hasil Analisis:</strong>
                                         <ul>
-                                            <li><strong>Persentase Stress:</strong> Skala 0-100% dengan kategori visual</li>
+                                            <li><strong>Persentase Stress:</strong> Skala 0-100% dengan 5 kategori tingkat keparahan</li>
+                                            <li><strong>Confidence:</strong> Tingkat kepercayaan prediksi model (0-100%)</li>
                                             <li><strong>Kata Indikator:</strong> Kata-kata yang menunjukkan tingkat stress</li>
-                                            <li><strong>Analisis Sentimen:</strong> Persentase emosi positif/negatif</li>
+                                            <li><strong>Model Type:</strong> Jenis model yang digunakan (Binary atau Multiclass)</li>
                                             <li><strong>Rekomendasi:</strong> Saran praktis untuk mengatasi stress</li>
                                         </ul>
                                     </div>
                                     
                                     <div class="step-interpretation">
-                                        <strong>🎯 Skala Interpretasi Tingkat Stress:</strong>
+                                        <strong>🎯 Kategori Tingkat Stress (Multiclass):</strong>
                                         <div class="interpretation-grid">
                                             <div class="interpretation-item low">
-                                                <div class="level-indicator">0-33%<br>Rendah</div>
+                                                <div class="level-indicator">0-20%<br>Tidak Stres</div>
+                                            </div>
+                                            <div class="interpretation-item low-medium">
+                                                <div class="level-indicator">21-40%<br>Ringan</div>
                                             </div>
                                             <div class="interpretation-item medium">
-                                                <div class="level-indicator">34-66%<br>Sedang</div>
+                                                <div class="level-indicator">41-60%<br>Sedang</div>
+                                            </div>
+                                            <div class="interpretation-item high-medium">
+                                                <div class="level-indicator">61-80%<br>Berat</div>
                                             </div>
                                             <div class="interpretation-item high">
-                                                <div class="level-indicator">67-100%<br>Tinggi</div>
+                                                <div class="level-indicator">81-100%<br>Sangat Berat</div>
+                                            </div>
+                                        </div>
+                                        
+                                        <strong style="display: block; margin-top: 20px;">🎯 Kategori Tingkat Stress (Binary):</strong>
+                                        <div class="interpretation-grid">
+                                            <div class="interpretation-item low">
+                                                <div class="level-indicator">0-49%<br>Tidak Stres</div>
+                                            </div>
+                                            <div class="interpretation-item high">
+                                                <div class="level-indicator">50-100%<br>Stres</div>
                                             </div>
                                         </div>
                                     </div>
